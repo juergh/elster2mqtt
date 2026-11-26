@@ -1,0 +1,190 @@
+# Home sensor health monitoring (BTHome room sensors)
+#
+# Merge the template:, script: and automation: blocks below as TOP-LEVEL
+# sections in Home Assistant. Keep this file out of the public elster2mqtt
+# repository: it contains personal room names and entity IDs.
+#
+# Staleness is measured on the temperature entity, not the battery entity:
+# BTHome battery levels only report on change, so a healthy 100% battery
+# would otherwise look "stale" forever.
+#
+# Thresholds:
+#   - temperature stale after 6 h without an update
+#   - battery low at 10% or less
+#
+# Both binary sensors are re-evaluated every 5 minutes so they detect a
+# sensor that stops reporting without changing state.
+
+template:
+  - trigger:
+      - platform: time_pattern
+        minutes: "/5"
+    binary_sensor:
+      - name: "Home Sensors Offline"
+        unique_id: home_sensors_offline
+        device_class: problem
+        state: >
+          {% set sensors = [
+            ('Living Room', 'sensor.living_room_temperature'),
+            ('Kitchen', 'sensor.kitchen_temperature'),
+            ('Play Room', 'sensor.play_room_temperature'),
+            ('Alessia', 'sensor.alessia_temperature'),
+            ('Kids', 'sensor.kids_temperature'),
+            ('Office', 'sensor.office_temperature'),
+            ('Parents Bedroom', 'sensor.parents_temperature')
+          ] %}
+          {% set ns = namespace(offline=false) %}
+          {% for name, entity in sensors %}
+            {% if not has_value(entity)
+                  or (now() - states[entity].last_updated).total_seconds() > 21600 %}
+              {% set ns.offline = true %}
+            {% endif %}
+          {% endfor %}
+          {{ 'on' if ns.offline else 'off' }}
+        attributes:
+          offline: >
+            {% set sensors = [
+              ('Living Room', 'sensor.living_room_temperature'),
+              ('Kitchen', 'sensor.kitchen_temperature'),
+              ('Play Room', 'sensor.play_room_temperature'),
+              ('Alessia', 'sensor.alessia_temperature'),
+              ('Kids', 'sensor.kids_temperature'),
+              ('Office', 'sensor.office_temperature'),
+              ('Parents Bedroom', 'sensor.parents_temperature')
+            ] %}
+            {% set ns = namespace(offline=[]) %}
+            {% for name, entity in sensors %}
+              {% if not has_value(entity)
+                    or (now() - states[entity].last_updated).total_seconds() > 21600 %}
+                {% set ns.offline = ns.offline + [name] %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.offline | join(', ') }}
+
+      - name: "Home Batteries Low"
+        unique_id: home_batteries_low
+        device_class: battery
+        state: >
+          {% set batteries = [
+            ('Living Room', 'sensor.living_room_battery'),
+            ('Kitchen', 'sensor.kitchen_battery'),
+            ('Play Room', 'sensor.play_room_battery'),
+            ('Alessia', 'sensor.alessia_battery'),
+            ('Kids', 'sensor.kids_battery'),
+            ('Office', 'sensor.office_battery'),
+            ('Parents Bedroom', 'sensor.parents_battery')
+          ] %}
+          {% set ns = namespace(low=false) %}
+          {% for name, entity in batteries %}
+            {% set v = states(entity) %}
+            {% if v not in ['unknown', 'unavailable'] and (v | float(100)) <= 10 %}
+              {% set ns.low = true %}
+            {% endif %}
+          {% endfor %}
+          {{ 'on' if ns.low else 'off' }}
+        attributes:
+          low: >
+            {% set batteries = [
+              ('Living Room', 'sensor.living_room_battery'),
+              ('Kitchen', 'sensor.kitchen_battery'),
+              ('Play Room', 'sensor.play_room_battery'),
+              ('Alessia', 'sensor.alessia_battery'),
+              ('Kids', 'sensor.kids_battery'),
+              ('Office', 'sensor.office_battery'),
+              ('Parents Bedroom', 'sensor.parents_battery')
+            ] %}
+            {% set ns = namespace(low=[]) %}
+            {% for name, entity in batteries %}
+              {% set v = states(entity) %}
+              {% if v not in ['unknown', 'unavailable'] and (v | float(100)) <= 10 %}
+                {% set ns.low = ns.low + [name + ' (' + v + '%)'] %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.low | join(', ') }}
+
+script:
+  home_alert:
+    alias: "Home alert"
+    mode: queued
+    fields:
+      title:
+        description: "Notification title"
+      message:
+        description: "Notification body"
+    sequence:
+      - service: notify.mobile_app_motorola_edge_30_neo
+        continue_on_error: true
+        data:
+          title: "{{ title }}"
+          message: "{{ message }}"
+      - service: persistent_notification.create
+        data:
+          title: "{{ title }}"
+          message: "{{ message }}"
+
+automation:
+  - id: home_sensor_offline
+    alias: "Home sensor offline"
+    mode: single
+    trigger:
+      - platform: state
+        entity_id: binary_sensor.home_sensors_offline
+        to: "on"
+        for: "00:15:00"
+        id: stale
+      - platform: homeassistant
+        event: start
+        id: start
+    condition:
+      - condition: state
+        entity_id: binary_sensor.home_sensors_offline
+        state: "on"
+    action:
+      - if:
+          - condition: trigger
+            id: start
+        then:
+          - delay: "00:05:00"
+      - condition: state
+        entity_id: binary_sensor.home_sensors_offline
+        state: "on"
+      - service: script.home_alert
+        data:
+          title: "Home sensor offline"
+          message: >-
+            These room sensors have not reported for more than 6 hours:
+            {{ state_attr('binary_sensor.home_sensors_offline', 'offline') }}.
+            Check the battery, pairing, and radio range.
+
+  - id: home_battery_low
+    alias: "Home sensor battery low"
+    mode: single
+    trigger:
+      - platform: state
+        entity_id: binary_sensor.home_batteries_low
+        to: "on"
+        for: "00:15:00"
+        id: low
+      - platform: homeassistant
+        event: start
+        id: start
+    condition:
+      - condition: state
+        entity_id: binary_sensor.home_batteries_low
+        state: "on"
+    action:
+      - if:
+          - condition: trigger
+            id: start
+        then:
+          - delay: "00:05:00"
+      - condition: state
+        entity_id: binary_sensor.home_batteries_low
+        state: "on"
+      - service: script.home_alert
+        data:
+          title: "Home sensor battery low"
+          message: >-
+            These room sensors report 10% battery or less:
+            {{ state_attr('binary_sensor.home_batteries_low', 'low') }}.
+            Replace the batteries soon.

@@ -224,7 +224,7 @@ views:
                 name: Puffer Soll
               - entity: sensor.wpms3_warmwasser_isttemperatur
                 name: Warmwasser
-              - entity: sensor.bthome_sensor_78e5_temperature
+              - entity: sensor.living_room_temperature
                 name: Wohnzimmer
 
           - type: history-graph
@@ -315,7 +315,7 @@ views:
                 name: Radiator Vorlauf (HK 2)
               - entity: sensor.wpms3_aussentemperatur
                 name: Aussentemperatur
-              - entity: sensor.bthome_sensor_78e5_temperature
+              - entity: sensor.living_room_temperature
                 name: Wohnzimmer
 
           - type: history-graph

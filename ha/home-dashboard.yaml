@@ -1,0 +1,297 @@
+# Home dashboard — Option A: graph-heavy Temperature view
+#
+# Source: the storage-mode "Home" dashboard (url_path: dashboard-test).
+# Uses only entities that already exist in Home Assistant; no template
+# sensors or configuration.yaml changes are required.
+#
+# Apply: paste into the dashboard's raw configuration editor, or send this
+# mapping through the WebSocket command lovelace/config/save with
+# url_path: dashboard-test.
+#
+# Keep this out of the public elster2mqtt repo: it contains personal room,
+# Shelly, and battery entity IDs.
+
+title: Home
+views:
+  # ---------------------------------------------------------------------
+  # Power
+  # ---------------------------------------------------------------------
+  - title: Power
+    path: power
+    icon: mdi:flash
+    cards:
+      - type: vertical-stack
+        cards:
+          - type: gauge
+            entity: sensor.shellyem3_485519c9ace0_channel_a_power
+            name: Phase A
+            icon: mdi:flash
+            min: 0
+            max: 5000
+            needle: true
+            severity:
+              green: 1500
+              yellow: 3000
+              red: 5000
+          - type: gauge
+            entity: sensor.shellyem3_485519c9ace0_channel_b_power
+            name: Phase B
+            icon: mdi:flash
+            min: 0
+            max: 5000
+            needle: true
+            severity:
+              green: 1500
+              yellow: 3000
+              red: 5000
+          - type: gauge
+            entity: sensor.shellyem3_485519c9ace0_channel_c_power
+            name: Phase C
+            icon: mdi:flash
+            min: 0
+            max: 5000
+            needle: true
+            severity:
+              green: 1500
+              yellow: 3000
+              red: 5000
+          - type: entities
+            title: Zählerstände
+            show_header_toggle: false
+            entities:
+              - entity: sensor.shellyem3_485519c9ace0_channel_a_energy
+                name: Phase A
+                icon: mdi:counter
+              - entity: sensor.shellyem3_485519c9ace0_channel_b_energy
+                name: Phase B
+                icon: mdi:counter
+              - entity: sensor.shellyem3_485519c9ace0_channel_c_energy
+                name: Phase C
+                icon: mdi:counter
+
+      - type: vertical-stack
+        cards:
+          - type: history-graph
+            title: Leistung (24h)
+            hours_to_show: 24
+            entities:
+              - entity: sensor.shellyem3_485519c9ace0_channel_a_power
+                name: Phase A
+              - entity: sensor.shellyem3_485519c9ace0_channel_b_power
+                name: Phase B
+              - entity: sensor.shellyem3_485519c9ace0_channel_c_power
+                name: Phase C
+          - type: entities
+            title: Netz
+            show_header_toggle: false
+            entities:
+              - entity: sensor.shellyem3_485519c9ace0_channel_a_voltage
+                name: Spannung A
+                icon: mdi:sine-wave
+              - entity: sensor.shellyem3_485519c9ace0_channel_b_voltage
+                name: Spannung B
+                icon: mdi:sine-wave
+              - entity: sensor.shellyem3_485519c9ace0_channel_c_voltage
+                name: Spannung C
+                icon: mdi:sine-wave
+              - entity: sensor.shellyem3_485519c9ace0_channel_a_current
+                name: Strom A
+                icon: mdi:current-ac
+              - entity: sensor.shellyem3_485519c9ace0_channel_b_current
+                name: Strom B
+                icon: mdi:current-ac
+              - entity: sensor.shellyem3_485519c9ace0_channel_c_current
+                name: Strom C
+                icon: mdi:current-ac
+
+  # ---------------------------------------------------------------------
+  # Temperature — per-room mini graphs plus combined history
+  # ---------------------------------------------------------------------
+  - title: Temperature
+    path: temperature
+    icon: mdi:thermometer
+    cards:
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: binary_sensor.home_sensors_offline
+            state: "on"
+        card:
+          type: markdown
+          content: >
+            **⚠️ Sensors offline:** {{ state_attr('binary_sensor.home_sensors_offline', 'offline') }}
+      - type: vertical-stack
+        cards:
+          - type: grid
+            columns: 2
+            square: false
+            cards:
+              - type: sensor
+                entity: sensor.living_room_temperature
+                name: Living Room
+                icon: mdi:sofa-outline
+                graph: line
+                detail: 1
+                hours_to_show: 24
+              - type: sensor
+                entity: sensor.kitchen_temperature
+                name: Kitchen
+                icon: mdi:silverware-fork-knife
+                graph: line
+                detail: 1
+                hours_to_show: 24
+              - type: sensor
+                entity: sensor.play_room_temperature
+                name: Play Room
+                icon: mdi:teddy-bear
+                graph: line
+                detail: 1
+                hours_to_show: 24
+              - type: sensor
+                entity: sensor.alessia_temperature
+                name: Alessia
+                icon: mdi:face-woman-outline
+                graph: line
+                detail: 1
+                hours_to_show: 24
+              - type: sensor
+                entity: sensor.kids_temperature
+                name: Kids Room
+                icon: mdi:human-child
+                graph: line
+                detail: 1
+                hours_to_show: 24
+              - type: sensor
+                entity: sensor.office_temperature
+                name: Office
+                icon: mdi:desk
+                graph: line
+                detail: 1
+                hours_to_show: 24
+              - type: sensor
+                entity: sensor.parents_temperature
+                name: Parents
+                icon: mdi:bed-king-outline
+                graph: line
+                detail: 1
+                hours_to_show: 24
+              - type: sensor
+                entity: sensor.wpms3_aussentemperatur
+                name: Outdoors
+                icon: mdi:weather-partly-cloudy
+                graph: line
+                detail: 1
+                hours_to_show: 24
+
+          - type: entities
+            title: Luftfeuchtigkeit
+            show_header_toggle: false
+            entities:
+              - entity: sensor.living_room_humidity
+                name: Living Room
+                icon: mdi:water-percent
+              - entity: sensor.kitchen_humidity
+                name: Kitchen
+                icon: mdi:water-percent
+              - entity: sensor.play_room_humidity
+                name: Play Room
+                icon: mdi:water-percent
+              - entity: sensor.alessia_humidity
+                name: Alessia
+                icon: mdi:water-percent
+              - entity: sensor.kids_humidity
+                name: Kids Room
+                icon: mdi:water-percent
+              - entity: sensor.office_humidity
+                name: Office
+                icon: mdi:water-percent
+              - entity: sensor.parents_humidity
+                name: Parents
+                icon: mdi:water-percent
+
+      - type: vertical-stack
+        cards:
+          - type: history-graph
+            title: Temperaturverlauf (24h)
+            hours_to_show: 24
+            entities:
+              - entity: sensor.living_room_temperature
+                name: Living Room
+              - entity: sensor.parents_temperature
+                name: Parents
+              - entity: sensor.wpms3_aussentemperatur
+                name: Outdoors
+          - type: history-graph
+            title: Luftfeuchtigkeit (24h)
+            hours_to_show: 24
+            entities:
+              - entity: sensor.living_room_humidity
+                name: Living Room
+              - entity: sensor.parents_humidity
+                name: Parents
+
+  # ---------------------------------------------------------------------
+  # Battery
+  # ---------------------------------------------------------------------
+  - title: Battery
+    path: battery
+    icon: mdi:battery
+    cards:
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: binary_sensor.home_batteries_low
+            state: "on"
+        card:
+          type: markdown
+          content: >
+            **🔋 Low batteries:** {{ state_attr('binary_sensor.home_batteries_low', 'low') }}
+      - type: vertical-stack
+        cards:
+          # No explicit icon: HA renders the dynamic battery-level icon.
+          - type: grid
+            columns: 2
+            square: false
+            cards:
+              - type: tile
+                entity: sensor.living_room_battery
+                name: Living Room
+              - type: tile
+                entity: sensor.kitchen_battery
+                name: Kitchen
+              - type: tile
+                entity: sensor.play_room_battery
+                name: Play Room
+              - type: tile
+                entity: sensor.alessia_battery
+                name: Alessia
+              - type: tile
+                entity: sensor.kids_battery
+                name: Kids Room
+              - type: tile
+                entity: sensor.office_battery
+                name: Office
+              - type: tile
+                entity: sensor.parents_battery
+                name: Parents
+
+      - type: vertical-stack
+        cards:
+          - type: history-graph
+            title: Batteriestand (7 Tage)
+            hours_to_show: 168
+            entities:
+              - entity: sensor.living_room_battery
+                name: Living Room
+              - entity: sensor.kitchen_battery
+                name: Kitchen
+              - entity: sensor.play_room_battery
+                name: Play Room
+              - entity: sensor.alessia_battery
+                name: Alessia
+              - entity: sensor.kids_battery
+                name: Kids Room
+              - entity: sensor.office_battery
+                name: Office
+              - entity: sensor.parents_battery
+                name: Parents
