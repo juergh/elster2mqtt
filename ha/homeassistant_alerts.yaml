@@ -225,12 +225,17 @@ automation:
   # ---------------------------------------------------------------------
   # The seasonal COP-vs-outdoor fit needs cold-weather data; refitting it
   # now would repeat the noisy 30-day fit. See docs/TUNING_TODO.md.
+  # A time trigger only accepts a time of day, so fire daily at 09:00 and
+  # gate on the date; the automation disables itself after alerting once.
   - id: wpms3_end_of_winter_refit
     alias: "WPMS3 end-of-winter COP refit reminder"
     mode: single
     trigger:
       - platform: time
-        at: "2027-04-01T09:00:00"
+        at: "09:00:00"
+    condition:
+      - condition: template
+        value_template: "{{ now().strftime('%Y-%m-%d') >= '2027-04-01' }}"
     action:
       - service: script.wpms3_alert
         data:
@@ -239,3 +244,6 @@ automation:
             The 2026/27 heating season is over. Refit the COP-vs-outdoor
             model and replace the provisional daily COP floor with a residual
             alert. See docs/TUNING_TODO.md in the elster2mqtt repository.
+      - service: automation.turn_off
+        target:
+          entity_id: "{{ this.entity_id }}"
