@@ -2,7 +2,7 @@
 # Add or merge this block in your Home Assistant configuration.yaml under `mqtt:`.
 # The utility_meter:, template: and sensor: blocks at the end of this file
 # must be merged as TOP-LEVEL sections (NOT under mqtt:).
-# Alerts live in ha/homeassistant-alerts.yaml (script:/automation:).
+# Alerts live in ha/homeassistant_alerts.yaml (script:/automation:).
 
 mqtt:
   sensor:
@@ -554,7 +554,7 @@ template:
   # ---
   # Bridge staleness: the heartbeat sensor changes on every MQTT message,
   # so this turns on after 20 minutes without an update. The automation in
-  # ha/homeassistant-alerts.yaml notifies on the transition to 'on'.
+  # ha/homeassistant_alerts.yaml notifies on the transition to 'on'.
   # Unknown/unavailable is deliberately treated as 'off' so a fresh HA
   # start does not raise a false stale alert before the first message.
   - trigger:

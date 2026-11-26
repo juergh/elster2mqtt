@@ -518,7 +518,7 @@ mqtt:
 `cop_daily_heating` and `cop_daily_ww` evolve throughout the day and reset at midnight. For seasonal performance trends without clock or timezone fragility, `ha/homeassistant.yaml` provides event-driven trigger-based template sensors that capture the previous day's final converged COP on the controller's daily counter rollover (reset to 0) — for both heating and DHW — plus a 7-day rolling average over them.
 
 To install:
-1. Merge the `utility_meter:`, `template:` and `sensor:` blocks from `ha/homeassistant.yaml` and the `script:`/`automation:` blocks from `ha/homeassistant-alerts.yaml` into your `configuration.yaml` as top-level sections (not under `mqtt:`).
+1. Merge the `utility_meter:`, `template:` and `sensor:` blocks from `ha/homeassistant.yaml` and the `script:`/`automation:` blocks from `ha/homeassistant_alerts.yaml` into your `configuration.yaml` as top-level sections (not under `mqtt:`).
 2. Go to **Developer Tools** -> **YAML** -> reload **Template entities**, **Scripts**, and **Automations**.
 3. Restart Home Assistant to initialize the `statistics` sensors.
 4. *(Optional)* To change the averaging window from 7 to 30 days, change `days: 7` to `days: 30` in the two statistics sensor blocks.
@@ -546,7 +546,7 @@ The buffer top/middle sensors (`180.0076`/`180.0077`) are not wired on this inst
 
 The dashboard's **Übersicht** view has a *Hydraulik* card and a 7-day graph; the **Effizienz** view has both mixing-loss bounds, a 30-day COP-vs-outdoor graph, and a 7-day flow-vs-outdoor graph for heating-curve tuning.
 
-`ha/homeassistant-alerts.yaml` adds alerts for a stale bridge, the electric booster, the BGC DHW booster, short cycling, defrost spikes, buffer undersupply, and the provisional daily COP floor. The buffer-undersupply alert requires both the bottom headroom **and** the HP flow to be below the HK2 setpoint, so normal stratification does not false-trigger it. Each alert goes to **both** the mobile app and the persistent notification feed. The mobile service name (`notify.mobile_app_motorola_edge_30_neo`) is installation-specific and must be updated if the phone changes.
+`ha/homeassistant_alerts.yaml` adds alerts for a stale bridge, the electric booster, the BGC DHW booster, short cycling, defrost spikes, buffer undersupply, and the provisional daily COP floor. The buffer-undersupply alert requires both the bottom headroom **and** the HP flow to be below the HK2 setpoint, so normal stratification does not false-trigger it. Each alert goes to **both** the mobile app and the persistent notification feed. The mobile service name (`notify.mobile_app_motorola_edge_30_neo`) is installation-specific and must be updated if the phone changes.
 
 The provisional COP floor is intentionally crude. The plan for replacing it with a seasonal COP-vs-outdoor fit is tracked in [`docs/TUNING_TODO.md`](docs/TUNING_TODO.md) — do not forget to revisit it at the end of winter.
 

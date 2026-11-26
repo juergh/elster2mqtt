@@ -10,12 +10,13 @@ Deferred tuning and follow-up work that needs real operating data.
 cold-weather data. Do this before the next heating season.
 
 There is a one-shot HA automation for this: `wpms3_end_of_winter_refit` in
-`ha/homeassistant-alerts.yaml`, scheduled for 2027-04-01 09:00. It sends
-both a mobile push and a persistent notification.
+`ha/homeassistant_alerts.yaml`. It fires at 09:00 on or after 2027-04-01,
+sends both a mobile push and a persistent notification, and then disables
+itself.
 
 ### Why
 
-The current alert `wpms3_cop_floor` in `ha/homeassistant-alerts.yaml` is a
+The current alert `wpms3_cop_floor` in `ha/homeassistant_alerts.yaml` is a
 crude guard: daily heating COP below 4.0 on a day with a 24 h mean outdoor
 temperature above 5 °C. It is deliberately conservative and will not catch
 gradual degradation.
@@ -123,4 +124,4 @@ repository.
 - Defrost threshold: currently > 8 defrosts/day. Re-evaluate against the
   coldest weeks.
 - If the mobile app/phone changes, update the notify service name in
-  `ha/homeassistant-alerts.yaml` (`notify.mobile_app_...`).
+  `ha/homeassistant_alerts.yaml` (`notify.mobile_app_...`).
