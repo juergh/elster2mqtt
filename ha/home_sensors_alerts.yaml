@@ -1,8 +1,7 @@
 # Home sensor health monitoring (BTHome room sensors)
 #
 # Merge the template:, script: and automation: blocks below as TOP-LEVEL
-# sections in Home Assistant. Keep this file out of the public elster2mqtt
-# repository: it contains personal room names and entity IDs.
+# sections in Home Assistant.
 #
 # Staleness is measured on the temperature entity, not the battery entity:
 # BTHome battery levels only report on change, so a healthy 100% battery

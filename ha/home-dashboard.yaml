@@ -7,9 +7,6 @@
 # Apply: paste into the dashboard's raw configuration editor, or send this
 # mapping through the WebSocket command lovelace/config/save with
 # url_path: dashboard-test.
-#
-# Keep this out of the public elster2mqtt repo: it contains personal room,
-# Shelly, and battery entity IDs.
 
 title: Home
 views:
