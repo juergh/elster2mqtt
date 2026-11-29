@@ -152,42 +152,6 @@ automation:
             not normal for this installation.
 
   # ---------------------------------------------------------------------
-  # Hydraulics
-  # ---------------------------------------------------------------------
-  # The headroom sensor uses the buffer bottom/return (180.0078), which is a
-  # pessimistic lower bound: the buffer top may still be hot enough. Require
-  # the HP flow (the hot side upper bound) to be below the HK2 setpoint as
-  # well before alerting.
-  - id: wpms3_buffer_undersupply
-    alias: "WPMS3 buffer undersupply"
-    mode: single
-    trigger:
-      - platform: numeric_state
-        entity_id: sensor.wpms3_puffer_headroom_hk2
-        below: 0
-        for: "00:30:00"
-    condition:
-      - condition: state
-        entity_id: sensor.wpms3_betriebszustand
-        state: "heizen"
-      - condition: template
-        value_template: >
-          {% set hp = states('sensor.wpms3_vorlaufisttemperatur') %}
-          {% set sp = states('sensor.wpms3_radiator_vorlauf_soll_hk_2') %}
-          {{ hp not in ['unknown', 'unavailable']
-             and sp not in ['unknown', 'unavailable']
-             and (hp | float(0)) < (sp | float(0)) }}
-    action:
-      - service: script.wpms3_alert
-        data:
-          title: "WPMS3 buffer undersupply"
-          message: >-
-            Both the buffer bottom headroom and the HP flow have been below
-            the HK2 flow setpoint for 30 minutes while heating. The radiator
-            circuit is genuinely under-supplied, not just stratified; check
-            the HK1 curve/setpoint (never below HK2) and the buffer charging.
-
-  # ---------------------------------------------------------------------
   # Provisional efficiency floor
   # ---------------------------------------------------------------------
   # This is intentionally crude. Replace it with a residual alert based on
