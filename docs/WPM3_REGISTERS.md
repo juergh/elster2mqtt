@@ -129,12 +129,17 @@ Commonly observed composite values on this installation:
 
 | Value | Hex | Bits | Situation |
 |---|---|---|---|
-| 560 | `0x0230` | 4, 5, 9 | Idle circulation (HK + mixer + DHW circulation pumps) |
-| 513 | `0x0201` | 0, 9 | Transition: buffer pump + circulation (heat pump starting) |
-| 561 | `0x0231` | 0, 4, 5, 9 | Space heating with compressor |
-| 577 | `0x0241` | 0, 6, 9 | DHW charging |
+| 560 | `0x0230` | 4, 5, 9 | Idle circulation (mixer pump 3d + virtual outputs 4/9) |
+| 513 | `0x0201` | 0, 9 | Transition: buffer pump 3a + circulation (heat pump starting) |
+| 561 | `0x0231` | 0, 4, 5, 9 | Space heating (3a + 3d) |
+| 577 | `0x0241` | 0, 6, 9 | DHW charging (3a; 3d off per KOMBISPEICHER) |
 | 688 | `0x02B0` | 4, 5, 7, 9 | Circulation while mixer opens |
 | 816 | `0x0330` | 4, 5, 8, 9 | Circulation while mixer closes |
+
+On this installation (AM 11212) bits 4, 6 and 9 have **no pump
+connected** (see section 6, output wiring); they are virtual outputs
+marking the operating mode. Only bit 0 (3a), bit 5 (3d) and bits 7/8
+(mixer actuator) correspond to wired hardware.
 
 ---
 
@@ -315,31 +320,65 @@ Compressor start sequence captured end-to-end (natural DHW start):
    - `Q_th = flow[l/min]/60 * 4.18 * (T_vorlauf - T_ruecklauf)`, using
      the matched WPL-internal pair `01D6`/`0016`
    - `P_el = U × I` — the WPL 15 AS compressor is fed **single-phase**
-     (L1+N; the schematic ST-AM 11212/4, Blatt 11 wires only L1 to the
-     heat pump's power terminals X4, fused 13 A; L2/L3 feed the DHC
-     booster). So `06B1 × 06B2` is the full compressor electrical
-     intake — no √3 or 3× factor. At 38 Hz min load this yields
-     ~0.73 kW against ~4.4 kW thermal, i.e. COP ≈ 6, consistent with
-     the daily counter COP.
+     (the WPL 15 AS unit schematic, DOC-00073262, shows compressor,
+     fan, injection valves and DHC booster all wired single-phase
+     230 V; the compressor is on terminals X3, fused 16 A — X4 is the
+     control/DHC supply at 13 A, fused per ST-AM 11212/4 Blatt 11).
+     So `06B1 × 06B2` is the full compressor electrical intake — no
+     √3 or 3× factor. At 38 Hz min load this yields ~0.73 kW against
+     ~4.4 kW thermal, i.e. COP ≈ 6, consistent with the daily counter
+     COP. Note: U × I covers the compressor only — pump, fan and
+     auxiliaries are excluded, so the estimated live COP reads
+     slightly high against a whole-system meter.
 
 (The registers previously listed here as unlabeled candidates —
 `063F`/`06D9`, `05D7`, `0832`, `06EB`/`06EC`, `0A36`, `0A38` — are all
 identified by the display-verified table above.)
 
-Note on the buffer/mixer loss: `180.0078` is `PUFFERTEMP_UNTEN1`, the
-**buffer bottom/return** sensor, not a generic hot-buffer temperature. It
-tracks `180.0016` (return) almost exactly because the return enters the
-buffer at the bottom. `180.01D6` is the heat-pump flow; the true hot-buffer
-temperature lies between the bottom and the HP flow, so the bottom-based
-loss (`180.0078 - 180.000F`) is a lower bound and the HP-flow-based loss
-(`180.01D6 - 180.000F`) is an upper bound.
+### Sensor wiring (ST-AM 11212/4, Blatt 16 — as built)
 
-On this installation (AM 11212 / ST-AM 11212/4):
+| WPMS input | Sensor | Register(s) | Role |
+|---|---|---|---|
+| R1 WP-Vorlauffühler | **not wired** | — | `180.01D6` is therefore the WPL's internal flow sensor relayed over CAN (the display-verified `500.01D6`) |
+| R2 WP-Rücklauffühler | **2b** (lower tank pocket) | `180.0016` and `180.0078` | identical values in 98.4% of 43,232 five-minute samples — one physical sensor, two registers |
+| R3 Warmwasser-Speicherfühler | **2d** (upper tank, DHW zone) | `180.000E` | `warmwasser_isttemperatur` |
+| R5 Aussenfühler | **2a** | `180.000C` | outdoor |
+| R7 Mischervorlauffühler HK II | **2e I** | `180.000F` | HK2 mixer flow |
 
-- `2b` is the bottom/return sensor (`180.0078`).
-- `2d` is the DHW top on the WW outlet (`180.000E`, `warmwasser_isttemperatur`), not a buffer top.
-- The buffer top/middle pockets (`180.0076`/`180.0077`) return `0x8000`; they are not wired. The middle gauge is a local thermometer.
+Consequences:
+
+- `180.0016` is **not** the heat-pump return; the WPL's real return is
+  `500.0016` (display-verified, sits ~1 K below 2b). The bridge's
+  `WP Spreizung` must use the `01D6` / `500.0016` pair.
+- 2b is a *tank* sensor, not a return-pipe sensor. During DHW charging
+  it climbs to ~50 °C (median 3.4 K below the HP flow) because the
+  whole Kombispeicher is heated; during heating it sits close to the
+  WPL return. It is the lower tank temperature, no more.
+- The buffer top/middle pockets (`180.0076`/`180.0077`) return
+  `0x8000`; they are not wired. The middle gauge on the tank is a
+  local thermometer.
 - `180.0017`/`180.0019` are not used on this configuration.
+
+### Pump / output wiring (ST-AM 11212/4, Blatt 17 — as built)
+
+| WPMS output | `01d2` bit | Connected to |
+|---|---|---|
+| M2 Pufferladepumpe 1 | 0 | **3a**, the only heat-pump circuit pump |
+| M3 Pufferladepumpe 2 | 1 | nothing |
+| M4 Ladepumpe Warmwasser | 6 | nothing — bit 6 marks DHW *mode* only |
+| M5 Heizkreispumpe HK I | 4 | nothing |
+| M1 Zirkulationspumpe | 9 | nothing |
+| M7 Mischerkreispumpe HK II | 5 | **3d I**, the real HK2 radiator pump |
+| M6 Mischer auf/zu | 7 / 8 | **14**, the mixer actuator |
+| E1 Betrieb 2. Wärmeerzeuger | 10 | indicator lamp **17H8** only |
+
+The WPL 15 AS itself has **no internal water pump** (unit schematic,
+DOC-00073262 pp. 32–33: compressor, fan, valves, booster and sensors
+only; no pump, and the controller's X29 connector has no pump output).
+Bits 4, 6 and 9 therefore drive no pump anywhere on this installation,
+but the bits still switch and carry the operating mode (bit 6 is the
+only DHW-charging signal; the KOMBISPEICHER parameter switches bits
+4/5 off during DHW charging — in 357 of 358 DHW samples).
 
 HK1 is the direct buffer/primary circuit on this schema; HK2 is the only
 emitter circuit.
@@ -359,7 +398,7 @@ emitter circuit.
 | `500.0806` | Defrost start counter | 3048 → 3049 | verified |
 | `500.0807` | Duration of last defrost [min] | 2 | verified |
 | `500.0808` | Defrost compressor runtime VD1 [s] | 181 | verified |
-| `500.0061` | Defrost active flag | 0; read 512 during both a DHW cycle and a heating run (semantics unclear) | tentative |
+| `500.0061` | Compressor-running flag | Reads 512 in every one of 3,684 compressor-running samples (five months of 5-min data) and is never 1; the defrost counter `0806` incremented 47 times in the same window with `0061` staying at 512. It is **not** a defrost flag. `elster2mqtt` no longer derives a defrost state from it. | verified |
 | `500.07FD`–`0801` | Further compressor runtime registers | 0 | observed |
 
 ---
