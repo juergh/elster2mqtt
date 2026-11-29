@@ -28,8 +28,9 @@ views:
                 icon: mdi:pump
               - entity: binary_sensor.wpms3_verdichter_aktiv
                 name: Verdichter
-              - entity: binary_sensor.wpms3_abtauung_aktiv
-                name: Abtauung
+              - entity: sensor.wpms3_starts_abtauung_heute
+                name: Abtauungen heute
+                icon: mdi:snowflake-melt
               - entity: binary_sensor.wpms3_zusatzheizung_aktiv
                 name: Zusatzheizung (NHZ)
 
@@ -49,11 +50,8 @@ views:
             title: Regelung
             show_header_toggle: false
             entities:
-              - entity: sensor.wpms3_verdichter_solldrehzahl
-                name: Verdichter Soll-Drehzahl
-                icon: mdi:fan
               - entity: sensor.wpms3_regelintegral
-                name: Regelintegral
+                name: Regelintegral (Diagnose)
                 icon: mdi:trending-up
 
           - type: history-graph
@@ -131,12 +129,12 @@ views:
                 name: Aussentemperatur
               - entity: sensor.wpms3_vorlaufisttemperatur
                 name: WP Vorlauf Ist
-              - entity: sensor.wpms3_ruecklaufisttemperatur
-                name: WP Rücklauf Ist
+              - entity: sensor.wpms3_wp_ruecklauf
+                name: WP Rücklauf (WPL)
               - entity: sensor.wpms3_wp_spreizung
                 name: WP Spreizung (Vorlauf - Rücklauf)
               - entity: sensor.wpms3_pufferisttemperatur
-                name: Puffer Ist
+                name: Speicher unten (2b)
               - entity: sensor.wpms3_puffersolltemperatur
                 name: Puffer Soll
               - entity: sensor.wpms3_radiator_vorlauf_ist_hk_2
@@ -188,12 +186,15 @@ views:
             title: Hydraulik
             show_header_toggle: false
             entities:
-              - entity: sensor.wpms3_puffer_headroom_hk2
-                name: Puffer-Headroom (unten)
-                icon: mdi:thermometer-lines
               - entity: sensor.wpms3_hk2_regelabweichung
                 name: HK2-Regelabweichung
                 icon: mdi:thermometer-alert
+              - entity: sensor.wpms3_ueberhoehung_wp_vorlauf_radiatorvorlauf
+                name: Überhöhung WP-Vorlauf/Radiatorvorlauf
+                icon: mdi:delta
+              - entity: sensor.wpms3_ueberhoehung_7_tage_mittel
+                name: Überhöhung 7 Tage Mittel
+                icon: mdi:delta
 
           - type: history-graph
             title: Temperaturverlauf (24h)
@@ -208,18 +209,18 @@ views:
                 name: Heizen (Radiatoren)
               - entity: binary_sensor.wpms3_warmwasserladung
                 name: WW Ladung
-              - entity: binary_sensor.wpms3_abtauung_aktiv
-                name: Abtauung
               - entity: sensor.wpms3_aussentemperatur
                 name: Aussen
               - entity: sensor.wpms3_radiator_vorlauf_ist_hk_2
                 name: Radiator Vorlauf (HK 2)
               - entity: sensor.wpms3_radiator_vorlauf_soll_hk_2
                 name: Radiator Soll (HK 2)
-              - entity: sensor.wpms3_ruecklaufisttemperatur
-                name: Rücklauf
-              # The buffer bottom (180.0078) is identical to the return
-              # (180.0016); only one line is drawn.
+              - entity: sensor.wpms3_wp_ruecklauf
+                name: WP Rücklauf (WPL)
+              # Speicher unten (2b, 180.0078) reads the same physical
+              # sensor as 180.0016; only one line is drawn.
+              - entity: sensor.wpms3_pufferisttemperatur
+                name: Speicher unten (2b)
               - entity: sensor.wpms3_puffersolltemperatur
                 name: Puffer Soll
               - entity: sensor.wpms3_warmwasser_isttemperatur
@@ -235,10 +236,10 @@ views:
                 name: Verdichter
               - entity: binary_sensor.wpms3_heizen_radiatoren
                 name: Heizen
-              - entity: sensor.wpms3_puffer_headroom_hk2
-                name: Puffer-Headroom (unten)
               - entity: sensor.wpms3_hk2_regelabweichung
                 name: HK2-Regelabweichung
+              - entity: sensor.wpms3_ueberhoehung_wp_vorlauf_radiatorvorlauf
+                name: Überhöhung WP/Radiator
 
   - title: Effizienz
     icon: mdi:gauge
@@ -253,19 +254,16 @@ views:
                 name: COP Heizen Tageswert
               - entity: sensor.wpms3_cop_heizen_7_tage_mittel
                 name: COP Heizen 7 Tage Mittel
-              - entity: sensor.wpms3_cop_live_tagesmittel
-                name: COP Live Tagesmittel (24h)
+              - entity: sensor.wpms3_cop_live_24h
+                name: COP Live 24h (Schätzung)
               - entity: sensor.wpms3_aussentemperatur_24h_mittel
                 name: Aussentemperatur 24h Mittel
                 icon: mdi:thermometer
-              - entity: sensor.wpms3_puffer_mischer_spreizung
-                name: Puffer-Mischer-Spreizung (unten)
+              - entity: sensor.wpms3_ueberhoehung_wp_vorlauf_radiatorvorlauf
+                name: Überhöhung WP-Vorlauf/Radiatorvorlauf
                 icon: mdi:delta
-              - entity: sensor.wpms3_puffer_mischer_spreizung_hp_flow
-                name: Puffer-Mischer-Spreizung (HP-Flow)
-                icon: mdi:delta
-              - entity: sensor.wpms3_puffer_mischer_spreizung_7_tage_mittel
-                name: Puffer-Mischer-Spreizung (unten) 7 Tage Mittel
+              - entity: sensor.wpms3_ueberhoehung_7_tage_mittel
+                name: Überhöhung 7 Tage Mittel
                 icon: mdi:delta
 
           - type: entities
@@ -319,15 +317,15 @@ views:
                 name: Wohnzimmer
 
           - type: history-graph
-            title: Puffer-Mischer-Spreizung (7 Tage)
+            title: Überhöhung (7 Tage)
             hours_to_show: 168
             entities:
               - entity: binary_sensor.wpms3_verdichter_aktiv
                 name: Verdichter
-              - entity: sensor.wpms3_puffer_mischer_spreizung
-                name: Puffer-Mischer-Spreizung (unten)
-              - entity: sensor.wpms3_puffer_mischer_spreizung_hp_flow
-                name: Puffer-Mischer-Spreizung (HP-Flow)
+              - entity: sensor.wpms3_ueberhoehung_wp_vorlauf_radiatorvorlauf
+                name: Überhöhung WP/Radiator
+              - entity: sensor.wpms3_ueberhoehung_7_tage_mittel
+                name: Überhöhung 7 Tage Mittel
 
           - type: history-graph
             title: WP Spreizung (Vorlauf/Rücklauf) & Zykluslänge (24h)
