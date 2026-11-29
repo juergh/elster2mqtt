@@ -26,7 +26,7 @@ outdoor temperature for this installation.
 
 ### Current preliminary fit (NOT good enough for alerts)
 
-Fitted on 2026-11-17 from the InfluxDB `heatpump` bucket:
+Fitted on 2026-11-17 from the season's collected telemetry:
 
 ```
 COP_expected = 3.20 + 0.544 * T_outdoor
@@ -43,49 +43,13 @@ forgotten and so the improvement over this baseline can be measured.
 
 ### Data source
 
-InfluxDB at `http://192.168.99.11:8086`, org `home`, bucket `heatpump`.
-Relevant fields (written by telegraf from the `wpms3/info` MQTT topic):
-
-- `waermeertrag_heiz_tag_kwh`
-- `el_aufnahmeleistung_heiz_tag_kwh`
-- `aussentemperatur`
-- `vorlaufisttemperatur`
-- `ruecklaufisttemperatur`
-- `pufferisttemperatur`
-- `radiator_vorlauf_ist_hk_2` is **not** a field; use `isttemperatur_hk_2`
-  (the MQTT JSON key is `isttemperatur_hk_2`)
-
-The daily TAG counters reset at local midnight, so aggregate with `max` per
-day, not `last`. Filter out days with `el < 1 kWh`.
-
-Sketch (Flux):
-
-```flux
-heat = from(bucket:"heatpump") |> range(start: 2026-10-01T00:00:00Z)
-  |> filter(fn:(r) => r._field == "waermeertrag_heiz_tag_kwh")
-  |> aggregateWindow(every: 1d, fn: max, createEmpty: false)
-  |> rename(columns: {_value: "heat"})
-  |> keep(columns: ["_time", "heat"])
-
-el = from(bucket:"heatpump") |> range(start: 2026-10-01T00:00:00Z)
-  |> filter(fn:(r) => r._field == "el_aufnahmeleistung_heiz_tag_kwh")
-  |> aggregateWindow(every: 1d, fn: max, createEmpty: false)
-  |> rename(columns: {_value: "el"})
-  |> keep(columns: ["_time", "el"])
-
-tout = from(bucket:"heatpump") |> range(start: 2026-10-01T00:00:00Z)
-  |> filter(fn:(r) => r._field == "aussentemperatur")
-  |> aggregateWindow(every: 1d, fn: mean, createEmpty: false)
-  |> rename(columns: {_value: "tout"})
-  |> keep(columns: ["_time", "tout"])
-
-j1 = join(tables: {h: heat, e: el}, on: ["_time"])
-join(tables: {a: j1, b: tout}, on: ["_time"])
-  |> keep(columns: ["_time", "heat", "el", "tout"])
-```
-
-Use a read token supplied via the environment; do not commit tokens to the
-repository.
+Daily heating energy and outdoor temperature come from the bridge's own
+MQTT JSON payload (keys `waermeertrag_heiz_tag_kwh`,
+`el_aufnahmeleistung_heiz_tag_kwh`, `aussentemperatur`,
+`vorlaufisttemperatur`). The daily TAG counters reset at local midnight,
+so aggregate with `max` per day, not `last`, and filter out days with
+electrical intake below 1 kWh. Use whatever local time-series store is
+already collecting the bridge telemetry for the season's data.
 
 ### What to do
 
