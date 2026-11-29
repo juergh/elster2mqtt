@@ -106,22 +106,43 @@ repository.
 
 ## Revisit after the first full season
 
-- HK1/HK2 1 K setpoint difference: compare `puffer_headroom_hk2`,
-  `hk2_regelabweichung`, and `puffer_mischer_spreizung` trends over a full
-  season. Decide whether the 1 K margin is still the best compromise.
-  Caveat: the earlier 1 K analysis used the buffer bottom/return lower
-  bound. The buffer top is not measured; use `puffer_mischer_spreizung`
-  (bottom lower bound) and `puffer_mischer_spreizung_hp_flow` (HP-flow
-  upper bound) together.
-- Buffer sensor mapping: 2b = `180.0078` (buffer bottom/return); 2d =
-  `180.000E` (DHW top, `warmwasser_isttemperatur`). Buffer top/middle
-  (`180.0076`/`180.0077`) are not wired; the middle gauge is local.
-- Buffer mixing loss: the target is 1–2 K; >3 K is excess. Review both the
-  bottom-based lower bound and the HP-flow upper bound, not just the
-  `Puffer-Mischer-Spreizung 7 Tage Mittel`.
+- **Flow elevation (Überhöhung).** The heat pump produces water ~5 K
+  hotter than the radiators receive (median, heating season 2026/27 so
+  far). Parts: HK1/buffer setpoint margin +1.9 K, charging overshoot
+  +2.4 K, HK2 regulation offset +0.5 K. Plan: lower the HK1 comfort
+  temperature from 19.5 °C toward ~19.0 °C (HK2 is 18.5 °C) and watch
+  the average cycle length — the overshoot is also what yields the long
+  50–120 min cycles. Data source: `sensor.wpms3_ueberhoehung_...` and
+  its 7-day mean on the dashboard.
+- **DHW charging.** Charges heat the whole Kombispeicher and pause the
+  radiators (KOMBISPEICHER) for 65–145 min; 10 of 16 charges started
+  between 19:00 and 09:00 at 1–10 °C outside. Options: set a WPM DHW
+  time program for the early afternoon, lower the setpoint from 52 °C
+  toward 48–50 °C, and check `WW LEISTUNG WP` for charge speed. Large
+  draws (bath) trigger whole-tank recharges — that is normal for a
+  Kombispeicher, not a fault; the radiators pause 1.5–3 h afterwards.
+- **Deferred alert work** (agreed 2026-11-29, not implemented):
+  - HK2 undersupply alert (heating + mixer pump on + HK2 deviation
+    < −3 K for 60 min) — untested in cold weather, worst observed
+    60-min sustained deviation −1.5 K.
+  - Überhöhung regression alert — threshold discussion: 7 K would
+    false-trigger (highest daily mean so far 6.7 K); use 8 K or 7 K
+    on two consecutive days.
+  - An "Alarme" dashboard view showing each alert's exact input
+    metric with its threshold line (needs per-alert input sensors
+    with the same gating; the COP floor threshold depends on outdoor
+    temperature, so plot COP − 4 only on qualifying days).
+  - Optional room-overheating alert — needs the BLU sensor-ID → room
+    mapping first.
 - Short-cycling threshold: currently average cycle < 15 min with > 10
-  starts/day. Re-evaluate against a full season of cycle lengths.
-- Defrost threshold: currently > 8 defrosts/day. Re-evaluate against the
-  coldest weeks.
+  starts/day. Re-evaluate against a full season of cycle lengths
+  (2026/27 so far: 3–8 starts/day, 48–120 min cycles — no short
+  cycling).
+- Defrost threshold: currently > 8 defrosts/day. Re-evaluate against
+  the coldest weeks (max so far 5/day at ~0.8 °C).
+- **Cold-weather validation:** all alert and tuning conclusions are
+  based on −2.8 °C minimum outdoor. Re-validate once data below −5 °C
+  exists: HK2 undersupply, defrost spike, COP floor, and the
+  heating-curve / Überhöhung relationship.
 - If the mobile app/phone changes, update the notify service name in
   `ha/homeassistant_alerts.yaml` (`notify.mobile_app_...`).
