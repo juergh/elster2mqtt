@@ -16,6 +16,16 @@ mqtt:
       value_template: "{{ value_json.aktive_komponenten | join(', ') if value_json.aktive_komponenten else 'keine' }}"
       icon: "mdi:pump"
 
+    # Same list, machine-readable: only components that are wired on the
+    # AM 11212 schema (ST-AM 11212/4, Blatt 17: 3a, 3d, mixer actuator).
+    - name: "WPMS3 Aktive Komponenten Info"
+      state_topic: "wpms3/info"
+      value_template: "ok"
+      json_attributes_topic: "wpms3/info"
+      json_attributes_template: >
+        {% set wired = ['pufferladepumpe_1', 'mischerpumpe', 'mischer_auf', 'mischer_zu'] %}
+        {{ {'components': (value_json.aktive_komponenten | default([], true)) | select('in', wired) | list} | tojson }}
+
     # --- Temperatures ---
     - name: "WPMS3 Aussentemperatur"
       state_topic: "wpms3/info"
@@ -31,13 +41,10 @@ mqtt:
       device_class: temperature
       state_class: measurement
 
-    - name: "WPMS3 Ruecklaufisttemperatur"
-      state_topic: "wpms3/info"
-      value_template: "{{ value_json.ruecklaufisttemperatur }}"
-      unit_of_measurement: "°C"
-      device_class: temperature
-      state_class: measurement
-
+    # 180.0016 (WPMS input R2) and 180.0078 read the same physical
+    # sensor: 2b in the lower tank pocket (ST-AM 11212/4, Blatt 16).
+    # It is NOT the heat-pump return; the WPL's real return is
+    # "WPMS3 WP Ruecklauf" (500.0016) below. Only 2b is exposed.
     - name: "WPMS3 Pufferisttemperatur"
       state_topic: "wpms3/info"
       value_template: "{{ value_json.pufferisttemperatur }}"
@@ -112,11 +119,8 @@ mqtt:
       unit_of_measurement: "Hz"
       icon: "mdi:fan"
 
-    - name: "WPMS3 Verdichter Solldrehzahl"
-      state_topic: "wpms3/info"
-      value_template: "{{ value_json.solldrehzahl_verdichter }}"
-      unit_of_measurement: "Hz"
-      icon: "mdi:fan"
+    # Solldrehzahl (500.063D) tracks Istdrehzahl within 2 Hz in 99.4% of
+    # running samples, so it adds no information and is not exposed.
 
     - name: "WPMS3 Regelintegral"
       state_topic: "wpms3/info"
@@ -215,6 +219,35 @@ mqtt:
           unavailable
         {% endif %}
       icon: "mdi:gauge"
+
+    # Estimated heat and electrical power in W, for energy-weighted
+    # daily COP. Heat = flow × 4.18 × ΔT (two-sensor spread ~2.7 K,
+    # ~±10%); electricity = U × I (compressor only, pump/fan excluded).
+    - name: "WPMS3 Q Live"
+      state_topic: "wpms3/info"
+      unit_of_measurement: "W"
+      state_class: measurement
+      value_template: >-
+        {% set flow = value_json.wp_wasservolumenstrom | float(0) %}
+        {% set spread = (value_json.vorlaufisttemperatur | float(0)) - (value_json.wp_ruecklauf_wpl | float(0)) %}
+        {% if value_json.verdichter_laeuft and flow > 5 and spread > 1 %}
+          {{ (flow / 60 * 4180 * spread) | round(0) }}
+        {% else %}
+          0
+        {% endif %}
+
+    - name: "WPMS3 El Live"
+      state_topic: "wpms3/info"
+      unit_of_measurement: "W"
+      state_class: measurement
+      value_template: >-
+        {% set current = value_json.strom_inverter | float(0) %}
+        {% set voltage = value_json.spannung_inverter | float(0) %}
+        {% if value_json.verdichter_laeuft and current > 0 and voltage > 0 %}
+          {{ (voltage * current) | round(0) }}
+        {% else %}
+          0
+        {% endif %}
 
     - name: "WPMS3 Starts Abtauung"
       state_topic: "wpms3/info"
@@ -336,13 +369,6 @@ mqtt:
       payload_off: "off"
       device_class: running
 
-    - name: "WPMS3 Abtauung Aktiv"
-      state_topic: "wpms3/info"
-      value_template: "{{ 'on' if value_json.abtauung_aktiv else 'off' }}"
-      payload_on: "on"
-      payload_off: "off"
-      device_class: cold
-
     - name: "WPMS3 Zusatzheizung Aktiv"
       state_topic: "wpms3/info"
       value_template: "{{ 'on' if value_json.zusatzheizung_aktiv else 'off' }}"
@@ -352,9 +378,10 @@ mqtt:
 
     # --- Betriebsphasen für den Temperaturverlauf im Dashboard ---
     # "Heizen" is keyed on the operating state (betriebszustand == 'heizen'),
-    # NOT on the Heizkreispumpe relay bit (01d2 bit 4): that relay is
-    # energized already during idle circulation on the combi-buffer schema
-    # (observed 0x0230), so it would read "Running" 24/7 and convey nothing.
+    # i.e. on compressor speed, NOT on the Heizkreispumpe relay bit
+    # (01d2 bit 4): that output drives nothing on the AM 11212 schema
+    # (ST-AM 11212/4, Blatt 17; only 3a, 3d and the mixer actuator are
+    # wired), so it would read "Running" whenever the circuits circulate.
     - name: "WPMS3 Heizen (Radiatoren)"
       state_topic: "wpms3/info"
       value_template: "{{ 'on' if value_json.betriebszustand == 'heizen' else 'off' }}"
@@ -390,6 +417,21 @@ utility_meter:
     cycle: daily
 
 template:
+  # ---
+  # Energy-weighted daily live-COP estimate: mean heat power over the
+  # last 24 h divided by mean electrical power. A mean over the
+  # per-sample COP (old "COP Live Tagesmittel") is biased toward
+  # standby-rate samples, hence the ratio-of-means form.
+  - sensor:
+      - name: "WPMS3 COP Live 24h"
+        state_class: measurement
+        icon: mdi:gauge
+        availability: >
+          {{ states('sensor.wpms3_el_live_24h') | float(0) > 5 }}
+        state: >
+          {{ (states('sensor.wpms3_q_live_24h') | float(0)
+              / (states('sensor.wpms3_el_live_24h') | float(0))) | round(2) }}
+
   # ---
   # Daily COP history for the "COP Tageswerte (7 Tage)" dashboard graph.
   # Snapshots of each day's final converged COP are stored in trigger-based
@@ -489,56 +531,40 @@ template:
         device_class: heat
 
   # ---
-  # Hydraulic diagnostics for the HK1 buffer / HK2 mixer split.
-  # HK1 has no rooms on this schema; its setpoint is a virtual room target
-  # that sets the buffer/primary flow. HK2 is the only emitter circuit.
+  # Hydraulic diagnostics for the HK1 buffer / HK2 mixer split (schema
+  # AM 11212). HK1 has no rooms; its setpoint sets the buffer charging
+  # target. HK2 is the only emitter circuit and branches off the heat-pump
+  # flow at the S1 T-junction (see AM_11212.pdf).
   #
-  # Sensor reality: the only buffer sensor wired is 180.0078
-  # (PUFFERTEMP_UNTEN1, buffer bottom/return). The top/middle pockets
-  # 180.0076/180.0077 return 0x8000. 2b is the bottom/return sensor; 2d is
-  # the DHW top (180.000E), not a buffer top. The HP flow (180.01D6) is
-  # therefore the upper bound for the hot side of the buffer.
+  # Sensor reality (ST-AM 11212/4, Blatt 16): 2b (lower tank pocket) is
+  # wired to the WPMS R2 return-sensor input, so 180.0016 and 180.0078
+  # read the same physical sensor. 2d is the DHW top (180.000E), 2e the
+  # HK2 mixer flow (180.000F). The buffer top/middle pockets
+  # (180.0076/0077) are not wired. The heat-pump flow (180.01D6) is the
+  # WPL's internal sensor relayed over CAN.
   - sensor:
-      # Lower bound: buffer bottom/return vs HK2 flow setpoint.
-      - name: "WPMS3 Puffer-Headroom HK2"
-        unit_of_measurement: "K"
-        state_class: measurement
-        icon: mdi:thermometer-lines
-        availability: >
-          {{ has_value('sensor.wpms3_pufferisttemperatur')
-             and has_value('sensor.wpms3_radiator_vorlauf_soll_hk_2') }}
-        state: >
-          {{ (states('sensor.wpms3_pufferisttemperatur') | float(0)
-              - states('sensor.wpms3_radiator_vorlauf_soll_hk_2') | float(0)) | round(1) }}
-
+      # HK2 flow actual minus setpoint. Unavailable while the mixer pump
+      # (3d, 01d2 bit 5) is off: KOMBISPEICHER switches the heating-circuit
+      # pumps off during DHW charging, and the flow sensor then reads a
+      # stagnant pipe cooling down (deviations of -8 K, meaningless).
       - name: "WPMS3 HK2-Regelabweichung"
         unit_of_measurement: "K"
         state_class: measurement
         icon: mdi:thermometer-alert
         availability: >
-          {{ has_value('sensor.wpms3_radiator_vorlauf_ist_hk_2')
+          {{ 'mischerpumpe' in state_attr('sensor.wpms3_aktive_komponenten_info', 'components')
+             and has_value('sensor.wpms3_radiator_vorlauf_ist_hk_2')
              and has_value('sensor.wpms3_radiator_vorlauf_soll_hk_2') }}
         state: >
           {{ (states('sensor.wpms3_radiator_vorlauf_ist_hk_2') | float(0)
               - states('sensor.wpms3_radiator_vorlauf_soll_hk_2') | float(0)) | round(1) }}
 
-      # Lower bound: buffer bottom/return vs HK2 actual flow.
-      - name: "WPMS3 Puffer-Mischer-Spreizung"
-        unit_of_measurement: "K"
-        state_class: measurement
-        icon: mdi:delta
-        availability: >
-          {{ is_state('binary_sensor.wpms3_verdichter_aktiv', 'on')
-             and is_state('binary_sensor.wpms3_heizen_radiatoren', 'on')
-             and has_value('sensor.wpms3_pufferisttemperatur')
-             and has_value('sensor.wpms3_radiator_vorlauf_ist_hk_2') }}
-        state: >
-          {{ (states('sensor.wpms3_pufferisttemperatur') | float(0)
-              - states('sensor.wpms3_radiator_vorlauf_ist_hk_2') | float(0)) | round(1) }}
-
-      # Upper bound: HP flow vs HK2 actual flow. The true hot-buffer
-      # temperature lies between this and the bottom-based lower bound.
-      - name: "WPMS3 Puffer-Mischer-Spreizung HP-Flow"
+      # Flow elevation: heat-pump flow vs HK2 actual flow while the
+      # compressor heats. HK2 draws directly from the HP flow at the S1
+      # T-junction, so this is exactly how much hotter the heat pump
+      # produces water than the radiators receive — the main efficiency
+      # lever (roughly 2.5% per K). Target 1-2 K; 5 K observed.
+      - name: "WPMS3 Ueberhoehung WP-Vorlauf Radiatorvorlauf"
         unit_of_measurement: "K"
         state_class: measurement
         icon: mdi:delta
@@ -605,21 +631,31 @@ sensor:
     start: "{{ today_at('00:00') }}"
     end: "{{ now() }}"
 
+  # ---
+  # Mean power over the last 24 h feeds the energy-weighted daily live-COP
+  # (COP Live 24h = mean Q / mean El; the averaging window cancels out).
+  # Both feeds are estimates (see their definitions); the ratio agrees
+  # with the WPM daily counter COP at ~±10% on heating days.
   - platform: statistics
-    name: "WPMS3 COP Live Tagesmittel"
-    entity_id: sensor.wpms3_cop_live
+    name: "WPMS3 Q Live 24h"
+    entity_id: sensor.wpms3_q_live
+    state_characteristic: mean
+    max_age:
+      hours: 24
+
+  - platform: statistics
+    name: "WPMS3 El Live 24h"
+    entity_id: sensor.wpms3_el_live
     state_characteristic: mean
     max_age:
       hours: 24
 
   # ---
-  # Hydraulic performance trends. The mixing-loss sensor is unavailable
-  # outside compressor-on heating, so the mean covers valid samples only.
-  # This is the bottom/return lower bound; compare with the HP-flow upper
-  # bound when judging the true buffer-to-radiator loss.
+  # Flow elevation trend. The sensor is unavailable outside compressor-on
+  # heating, so the mean covers valid samples only.
   - platform: statistics
-    name: "WPMS3 Puffer-Mischer-Spreizung 7 Tage Mittel"
-    entity_id: sensor.wpms3_puffer_mischer_spreizung
+    name: "WPMS3 Ueberhoehung 7 Tage Mittel"
+    entity_id: sensor.wpms3_ueberhoehung_wp_vorlauf_radiatorvorlauf
     state_characteristic: mean
     max_age:
       days: 7
