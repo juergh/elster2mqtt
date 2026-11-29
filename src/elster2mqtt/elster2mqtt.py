@@ -288,15 +288,20 @@ def derive_operational_state(info):
 
     Bit map of PUMPENSTATUS (180.01d2), verified by activating every
     relay individually via RELAISTEST ANLAGE on WPM 3 firmware 390-08
-    (see docs/WPM3_REGISTERS.md): the word mirrors the system's physical
-    pump and valve outputs. It carries no compressor and no utility-lock
-    bit. Bit 0 (buffer charging pump 1) runs whenever the heat pump
-    delivers heat, so it serves as the compressor proxy; a live speed
-    reading is accepted as an additional signal.
+    (see docs/WPM3_REGISTERS.md): the word mirrors the WPM's relay
+    outputs, but on the AM 11212 schema only pufferladepumpe_1 (3a),
+    mischerpumpe (3d) and the mixer actuator have anything connected;
+    heizkreispumpe, warmwasserladepumpe and zirkulationspumpe are
+    virtual outputs whose bits still mark the operating mode.
+
+    Compressor: the live speed (500.063b) is authoritative; bit 0
+    (buffer pump 1) is only a fallback when the speed is unavailable.
+    500.0061 is not a defrost flag — it reads 512 whenever the
+    compressor runs — so no defrost state is derived.
     """
     pumpenstatus = int(info.get("pumpenstatus") or 0)
-    verdichter_speed = float(info.get("istdrehzahl_verdichter") or 0)
-    abtauung = int(info.get("abtauungaktiv") or 0)
+    verdichter_speed_raw = info.get("istdrehzahl_verdichter")
+    verdichter_speed = float(verdichter_speed_raw or 0)
 
     components = (
         ("pufferladepumpe_1", 0x0001),
@@ -313,26 +318,26 @@ def derive_operational_state(info):
     )
     active_components = [name for name, mask in components if pumpenstatus & mask]
     booster_active = bool(pumpenstatus & 0x0400)
-    compressor_running = bool(pumpenstatus & 0x0001) or (verdichter_speed > 0)
+    if verdichter_speed_raw is not None:
+        compressor_running = verdichter_speed > 0
+    else:
+        compressor_running = bool(pumpenstatus & 0x0001)
 
-    if abtauung == 1:
-        operating_state = "abtauen"
-    elif pumpenstatus & 0x0040:
+    if pumpenstatus & 0x0040:
         operating_state = "warmwasser"
     elif compressor_running:
         operating_state = "heizen"
     else:
         operating_state = "standby"
 
-    return operating_state, compressor_running, active_components, booster_active, bool(abtauung == 1)
+    return operating_state, compressor_running, active_components, booster_active
 
 
 def synthesize_metrics(info):
     """Enrich telemetry with derived state, cumulative energies, and efficiencies."""
-    state, comp_running, components, booster, defrosting = derive_operational_state(info)
+    state, comp_running, components, booster = derive_operational_state(info)
     info["betriebszustand"] = state
     info["verdichter_laeuft"] = comp_running
-    info["abtauung_aktiv"] = defrosting
     info["zusatzheizung_aktiv"] = booster
     info["aktive_komponenten"] = components
 

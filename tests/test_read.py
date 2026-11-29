@@ -137,16 +137,16 @@ def test_read_simulate():
 
 
 def test_derive_operational_state():
-    state, comp_running, comps, booster, defrost = derive_operational_state(
+    state, comp_running, comps, booster = derive_operational_state(
         {"pumpenstatus": 560, "istdrehzahl_verdichter": 0}
     )
     assert state == "standby"
     assert not comp_running
     assert not booster
-    assert not defrost
     assert comps == ["heizkreispumpe", "mischerpumpe", "zirkulationspumpe"]
 
-    state, comp_running, comps, _, _ = derive_operational_state(
+    # Bit 0 alone (no speed reading): legacy fallback reports running
+    state, comp_running, comps, _ = derive_operational_state(
         {"pumpenstatus": 561}
     )
     assert state == "heizen"
@@ -154,7 +154,7 @@ def test_derive_operational_state():
     assert comps == ["pufferladepumpe_1", "heizkreispumpe", "mischerpumpe",
                      "zirkulationspumpe"]
 
-    state, comp_running, comps, _, _ = derive_operational_state(
+    state, comp_running, comps, _ = derive_operational_state(
         {"pumpenstatus": 577}
     )
     assert state == "warmwasser"
@@ -162,27 +162,29 @@ def test_derive_operational_state():
     assert comps == ["pufferladepumpe_1", "warmwasserladepumpe",
                      "zirkulationspumpe"]
 
-    state, comp_running, comps, _, _ = derive_operational_state(
-        {"pumpenstatus": 513}
+    # Live speed wins over bit 0: pump-only circulation is not running
+    state, comp_running, comps, _ = derive_operational_state(
+        {"pumpenstatus": 513, "istdrehzahl_verdichter": 0}
     )
-    assert state == "heizen"
-    assert comp_running
+    assert state == "standby"
+    assert not comp_running
     assert comps == ["pufferladepumpe_1", "zirkulationspumpe"]
 
-    state, comp_running, comps, _, _ = derive_operational_state(
+    state, comp_running, comps, _ = derive_operational_state(
         {"pumpenstatus": 0, "istdrehzahl_verdichter": 45}
     )
     assert state == "heizen"
     assert comp_running
     assert comps == []
 
-    state, _, _, _, defrost = derive_operational_state(
-        {"abtauungaktiv": 1, "pumpenstatus": 561}
+    # 500.0061 is a compressor-running flag, not a defrost flag
+    state, comp_running, _, _ = derive_operational_state(
+        {"abtauungaktiv": 512, "pumpenstatus": 561}
     )
-    assert state == "abtauen"
-    assert defrost
+    assert state == "heizen"
+    assert comp_running
 
-    state, comp_running, comps, booster, _ = derive_operational_state(
+    state, comp_running, comps, booster = derive_operational_state(
         {"pumpenstatus": 0x0400}
     )
     assert state == "standby"
@@ -190,12 +192,12 @@ def test_derive_operational_state():
     assert booster
     assert comps == ["zusatzheizung"]
 
-    state, _, comps, _, _ = derive_operational_state({"pumpenstatus": 816})
+    state, _, comps, _ = derive_operational_state({"pumpenstatus": 816})
     assert state == "standby"
     assert comps == ["heizkreispumpe", "mischerpumpe", "mischer_zu",
                      "zirkulationspumpe"]
 
-    state, _, comps, _, _ = derive_operational_state({"pumpenstatus": 688})
+    state, _, comps, _ = derive_operational_state({"pumpenstatus": 688})
     assert state == "standby"
     assert comps == ["heizkreispumpe", "mischerpumpe", "mischer_auf",
                      "zirkulationspumpe"]
@@ -225,6 +227,7 @@ def test_synthesize_metrics():
     assert state == "heizen"
     assert info["betriebszustand"] == "heizen"
     assert info["verdichter_laeuft"] is True
+    assert "abtauung_aktiv" not in info
     assert info["waermeertrag_heiz_total_kwh"] == 74128.0
     assert info["el_aufnahmeleistung_heiz_total_kwh"] == 19005.0
     assert info["waermeertrag_ww_total_kwh"] == 4411.0
